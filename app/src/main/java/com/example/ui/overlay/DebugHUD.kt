@@ -1,0 +1,135 @@
+package com.example.ui.overlay
+
+import android.graphics.RectF
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.vision.Detection
+
+@Composable
+fun DebugHUD(
+    detections: List<Detection>,
+    isProcessingActive: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(240.dp)
+            .border(2.dp, Color(0xFF1E293B), RoundedCornerShape(12.dp))
+            .background(Color(0xFF0F172A), RoundedCornerShape(12.dp)) // Slate background
+    ) {
+        // Draw Simulated Game Field Background
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val canvasWidth = size.width
+            val canvasHeight = size.height
+
+            // Render PUBG horizontal HUD separators (simulation guides)
+            drawLine(
+                color = Color(0x3300FFCC),
+                start = Offset(0f, canvasHeight * 0.85f),
+                end = Offset(canvasWidth, canvasHeight * 0.85f),
+                strokeWidth = 2f
+            )
+
+            // Draw Minimap indicator box (top-right simulation layout)
+            drawRect(
+                color = Color(0x22FFFFFF),
+                topLeft = Offset(canvasWidth * 0.78f, canvasHeight * 0.05f),
+                size = Size(canvasWidth * 0.18f, canvasHeight * 0.35f)
+            )
+
+            // Crosshair simulation (center point)
+            drawCircle(
+                color = Color(0x8800FFCC),
+                center = Offset(canvasWidth / 2, canvasHeight / 2),
+                radius = 12f,
+                style = Stroke(width = 2f)
+            )
+
+            // If processing is active, draw YOLO-decoded bounding boxes
+            if (isProcessingActive) {
+                for (det in detections) {
+                    val box = det.boundingBox
+                    val left = box.left * canvasWidth
+                    val top = box.top * canvasHeight
+                    val width = (box.right - box.left) * canvasWidth
+                    val height = (box.bottom - box.top) * canvasHeight
+
+                    // Select distinctive border lines per class
+                    val color = when (det.classIndex) {
+                        4 -> Color(0xFF00FF66) // Health Bar: Green
+                        3 -> Color(0xFF38BDF8) // Ammo: Blue Sky
+                        2 -> Color(0xFFEF4444) // Minimap Alert: Red
+                        else -> Color(0xFFEAB308) // Competitors: Gold
+                    }
+
+                    drawRect(
+                        color = color,
+                        topLeft = Offset(left, top),
+                        size = Size(width, height),
+                        style = Stroke(width = 3f)
+                    )
+
+                    // Draw center cue points
+                    drawCircle(
+                        color = color,
+                        center = Offset(left + width / 2, top + height / 2),
+                        radius = 4f
+                    )
+                }
+            }
+        }
+
+        // Overlay status labels
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(12.dp)
+        ) {
+            Text(
+                text = "NEURAL SIMULATED SCREEN VIEWPORT (YOLOv8-tiny)",
+                color = Color.LightGray,
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(bottom = 2.dp)
+            )
+            
+            if (isProcessingActive) {
+                Text(
+                    text = "Detections: ${detections.size} targets locked successfully.",
+                    color = Color(0xFF00FFCC),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            } else {
+                Text(
+                    text = "Engine standby. Click 'ARM EYE' to process simulated PUBG buffers.",
+                    color = Color.Yellow,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        }
+    }
+}
