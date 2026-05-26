@@ -23,6 +23,7 @@ class TrackingEngine(
 
     private var nextTrackId = 1
     private val activeTracks = mutableListOf<TrackedTarget>()
+    private val kalmanFilters = mutableMapOf<Int, KalmanFilter>()
 
     /**
      * Feeds the raw detections of the current frame, predicts existing tracks via motion estimation,
@@ -33,13 +34,32 @@ class TrackingEngine(
     fun updateTracks(detections: List<Detection>): List<TrackedTarget> {
         // 1. Predict - Linear motion simulation (Kalman approximation step)
         for (track in activeTracks) {
-            // Apply estimated movement velocity vector
-            track.boundingBox = RectF(
-                track.boundingBox.left + track.velocityX,
-                track.boundingBox.top + track.velocityY,
-                track.boundingBox.right + track.velocityX,
-                track.boundingBox.bottom + track.velocityY
-            )
+            val filter = kalmanFilters[track.id]
+            if (filter != null) {
+                filter.predict()
+                val (estX, estY) = filter.getEstimatedPosition()
+                val (estVx, estVy) = filter.getEstimatedVelocity()
+                
+                // Keep the same box dimensions but translate center point smoothly
+                val w = track.boundingBox.width()
+                val h = track.boundingBox.height()
+                track.boundingBox = RectF(
+                    estX - w / 2f,
+                    estY - h / 2f,
+                    estX + w / 2f,
+                    estY + h / 2f
+                )
+                track.velocityX = estVx
+                track.velocityY = estVy
+            } else {
+                // Apply estimated movement velocity vector fallback
+                track.boundingBox = RectF(
+                    track.boundingBox.left + track.velocityX,
+                    track.boundingBox.top + track.velocityY,
+                    track.boundingBox.right + track.velocityX,
+                    track.boundingBox.bottom + track.velocityY
+                )
+            }
             track.inactiveFrames++
         }
 
@@ -62,17 +82,29 @@ class TrackingEngine(
             }
 
             if (bestDetection != null) {
-                // Kalman Correction step: update bounding box, calculate real-time movement velocity vectors
-                val oldCenterY = (track.boundingBox.top + track.boundingBox.bottom) / 2f
-                val oldCenterX = (track.boundingBox.left + track.boundingBox.right) / 2f
-                val newCenterY = (bestDetection.boundingBox.top + bestDetection.boundingBox.bottom) / 2f
-                val newCenterX = (bestDetection.boundingBox.left + bestDetection.boundingBox.right) / 2f
+                val newCenterX = bestDetection.boundingBox.centerX()
+                val newCenterY = bestDetection.boundingBox.centerY()
 
-                // Smooth dampening coefficients (0.3 smoothing)
-                track.velocityX = track.velocityX * 0.7f + (newCenterX - oldCenterX) * 0.3f
-                track.velocityY = track.velocityY * 0.7f + (newCenterY - oldCenterY) * 0.3f
+                // Register or update Kalman filters for current target track
+                val filter = kalmanFilters.getOrPut(track.id) {
+                    KalmanFilter().apply { initialize(newCenterX, newCenterY) }
+                }
+                filter.update(newCenterX, newCenterY)
+                val (estX, estY) = filter.getEstimatedPosition()
+                val (estVx, estVy) = filter.getEstimatedVelocity()
 
-                track.boundingBox = bestDetection.boundingBox
+                val w = bestDetection.boundingBox.width()
+                val h = bestDetection.boundingBox.height()
+
+                // Apply bounding box stabilization (stabilize coords using Kalman estimates instead of raw detections)
+                track.boundingBox = RectF(
+                    estX - w / 2f,
+                    estY - h / 2f,
+                    estX + w / 2f,
+                    estY + h / 2f
+                )
+                track.velocityX = estVx
+                track.velocityY = estVy
                 track.confidence = bestDetection.confidence
                 track.inactiveFrames = 0 // Reset inactive persistence clock
 
@@ -89,8 +121,12 @@ class TrackingEngine(
                 className = newDet.className,
                 confidence = newDet.confidence
             )
+            val newFilter = KalmanFilter().apply {
+                initialize(newDet.boundingBox.centerX(), newDet.boundingBox.centerY())
+            }
+            kalmanFilters[newTrack.id] = newFilter
             activeTracks.add(newTrack)
-            Log.d(TAG, "Assigned new Track ID #${newTrack.id} to '${newTrack.className}' tag.")
+            Log.d(TAG, "Assigned new Track ID #${newTrack.id} with Kalman stabilizer to '${newTrack.className}' tag.")
         }
 
         // 4. Cleanup step: Prune tracks exceeding persistence threshold
@@ -99,6 +135,7 @@ class TrackingEngine(
             val track = iterator.next()
             if (track.inactiveFrames > maxPersistenceFrames) {
                 Log.d(TAG, "Purged stale tracked target ID #${track.id} ('${track.className}').")
+                kalmanFilters.remove(track.id)
                 iterator.remove()
             }
         }

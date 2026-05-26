@@ -50,11 +50,41 @@ fun DebugHUD(
                 strokeWidth = 2f
             )
 
-            // Draw Minimap indicator box (top-right simulation layout)
-            drawRect(
-                color = Color(0x22FFFFFF),
-                topLeft = Offset(canvasWidth * 0.78f, canvasHeight * 0.05f),
-                size = Size(canvasWidth * 0.18f, canvasHeight * 0.35f)
+            // Draw Concentric Circular Tactical Sonar Radar grid (top-right simulation layout)
+            val radarCenterX = canvasWidth * 0.87f
+            val radarCenterY = canvasHeight * 0.22f
+            val radarMaxRadius = canvasWidth * 0.08f
+
+            // Inner, Middle, and Outer Radar Bounds
+            drawCircle(
+                color = Color(0x1B00FFCC),
+                center = Offset(radarCenterX, radarCenterY),
+                radius = radarMaxRadius,
+                style = Stroke(width = 1.5f)
+            )
+            drawCircle(
+                color = Color(0x2600FFCC),
+                center = Offset(radarCenterX, radarCenterY),
+                radius = radarMaxRadius * 0.66f,
+                style = Stroke(width = 1f)
+            )
+            drawCircle(
+                color = Color(0x3300FFCC),
+                center = Offset(radarCenterX, radarCenterY),
+                radius = radarMaxRadius * 0.33f,
+                style = Stroke(width = 1f)
+            )
+
+            // Dynamic sweeping radar scan line
+            val sweepTimeSec = (System.currentTimeMillis() % 2400) / 2400f
+            val sweepAngleRad = sweepTimeSec * 2f * Math.PI
+            val sweepEndX = radarCenterX + (radarMaxRadius * kotlin.math.cos(sweepAngleRad)).toFloat()
+            val sweepEndY = radarCenterY + (radarMaxRadius * kotlin.math.sin(sweepAngleRad)).toFloat()
+            drawLine(
+                color = Color(0x9900FFCC),
+                start = Offset(radarCenterX, radarCenterY),
+                end = Offset(sweepEndX, sweepEndY),
+                strokeWidth = 2f
             )
 
             // Crosshair simulation (center point)
