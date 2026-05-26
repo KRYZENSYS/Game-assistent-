@@ -18,10 +18,13 @@ class VisionModule(
 
     private val engine = DetectionEngine(context, prefs)
     private val processor = FrameProcessor()
-    private val mapper = CoordinateMapper()
+    private val tracker = TrackingEngine(maxPersistenceFrames = 6, matchingThresholdIoU = 0.35f)
 
     private val _detectionFlow = MutableSharedFlow<List<Detection>>(extraBufferCapacity = 16)
     val detectionFlow: SharedFlow<List<Detection>> = _detectionFlow.asSharedFlow()
+
+    private val _tracksFlow = MutableSharedFlow<List<TrackedTarget>>(extraBufferCapacity = 16)
+    val tracksFlow: SharedFlow<List<TrackedTarget>> = _tracksFlow.asSharedFlow()
 
     private var framesProcessed = 0
     private var totalInferenceTimeSum = 0L
@@ -33,17 +36,24 @@ class VisionModule(
     }
 
     /**
-     * Ingests a new frame byte buffer and processes it.
+     * Ingests a new frame byte buffer, executes YOLOv8 on-device model inference,
+     * correlates tracks using motion models, and handles asset lifecycle recycles.
      */
     suspend fun digestFrame(bitmap: Bitmap) {
         val startTime = System.currentTimeMillis()
         try {
+            // 1. Run inference
             val results = engine.runInference(bitmap)
             framesProcessed++
-            totalInferenceTimeSum += (System.currentTimeMillis() - startTime)
+            val latency = System.currentTimeMillis() - startTime
+            totalInferenceTimeSum += latency
             
-            // Deliver telemetry triggers downstream
+            // 2. Feed ByteTrack multi-object tracking system
+            val tracks = tracker.updateTracks(results)
+
+            // 3. Emit matching state streams downstream
             _detectionFlow.emit(results)
+            _tracksFlow.emit(tracks)
         } catch (e: Exception) {
             Log.e(TAG, "Frame analysis pipeline failure: ${e.message}")
         } finally {

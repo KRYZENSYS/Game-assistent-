@@ -55,6 +55,9 @@ android {
     compose = true
     buildConfig = true
   }
+  androidResources {
+    noCompress.add("tflite")
+  }
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
@@ -100,6 +103,15 @@ dependencies {
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
+  implementation(libs.tensorflow.lite) {
+    exclude(group = "org.tensorflow", module = "tensorflow-lite-api")
+  }
+  compileOnly("org.tensorflow:tensorflow-lite-api:2.12.0")
+  implementation(libs.tensorflow.lite.support) {
+    exclude(group = "org.tensorflow", module = "tensorflow-lite")
+    exclude(group = "org.tensorflow", module = "tensorflow-lite-api")
+    exclude(group = "org.tensorflow", module = "tensorflow-lite-support-api")
+  }
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)

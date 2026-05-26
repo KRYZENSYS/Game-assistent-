@@ -1,7 +1,6 @@
 package com.example.ui.overlay
 
 import android.graphics.RectF
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -77,13 +75,17 @@ fun DebugHUD(
                     val height = (box.bottom - box.top) * canvasHeight
 
                     // Select distinctive border lines per class
-                    val color = when (det.classIndex) {
-                        4 -> Color(0xFF00FF66) // Health Bar: Green
-                        3 -> Color(0xFF38BDF8) // Ammo: Blue Sky
-                        2 -> Color(0xFFEF4444) // Minimap Alert: Red
-                        else -> Color(0xFFEAB308) // Competitors: Gold
+                    val color = when (det.className) {
+                        "enemy player" -> Color(0xFFEF4444) // Competitor / Enemy: Red
+                        "helmet" -> Color(0xFF38BDF8) // Helmet level: Sky blue
+                        "knocked player" -> Color(0xFFF97316) // Downed teammate/enemy: Orange
+                        "vehicle" -> Color(0xFFEC4899) // Vehicle targets: Pink
+                        "loot box" -> Color(0xFFEAB308) // Elite crate info: Yellow
+                        "weapon icon" -> Color(0xFFA855F7) // Armament gear: Purple
+                        else -> Color(0xFF22C55E) // Aim zones: Green
                     }
 
+                    // Draw bounding box
                     drawRect(
                         color = color,
                         topLeft = Offset(left, top),
@@ -91,12 +93,21 @@ fun DebugHUD(
                         style = Stroke(width = 3f)
                     )
 
-                    // Draw center cue points
+                    // Draw tracking centroids
                     drawCircle(
                         color = color,
                         center = Offset(left + width / 2, top + height / 2),
                         radius = 4f
                     )
+
+                    // Draw Corner brackets for polished tactical aesthetic
+                    val cornerL = minOf(15f, width * 0.2f)
+                    // Top-Left corner
+                    drawLine(color = color, start = Offset(left, top), end = Offset(left + cornerL, top), strokeWidth = 5f)
+                    drawLine(color = color, start = Offset(left, top), end = Offset(left, top + cornerL), strokeWidth = 5f)
+                    // Bottom-Right corner
+                    drawLine(color = color, start = Offset(left + width, top + height), end = Offset(left + width - cornerL, top + height), strokeWidth = 5f)
+                    drawLine(color = color, start = Offset(left + width, top + height), end = Offset(left + width, top + height - cornerL), strokeWidth = 5f)
                 }
             }
         }
@@ -108,7 +119,7 @@ fun DebugHUD(
                 .padding(12.dp)
         ) {
             Text(
-                text = "NEURAL SIMULATED SCREEN VIEWPORT (YOLOv8-tiny)",
+                text = "NEURAL COGNITIVE VIEWPORT (YOLOv8 & ByteTrack Active)",
                 color = Color.LightGray,
                 fontSize = 9.sp,
                 fontFamily = FontFamily.Monospace,
@@ -116,15 +127,19 @@ fun DebugHUD(
             )
             
             if (isProcessingActive) {
+                val targetsSummary = detections.groupBy { it.className }
+                    .map { "${it.value.size}x ${it.key}" }
+                    .joinToString(", ")
+                
                 Text(
-                    text = "Detections: ${detections.size} targets locked successfully.",
+                    text = if (targetsSummary.isEmpty()) "Scanning frame..." else "Tracking: $targetsSummary",
                     color = Color(0xFF00FFCC),
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace
                 )
             } else {
                 Text(
-                    text = "Engine standby. Click 'ARM EYE' to process simulated PUBG buffers.",
+                    text = "Engine standby. Click 'ARM EYE' to process active PUBG frames.",
                     color = Color.Yellow,
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace

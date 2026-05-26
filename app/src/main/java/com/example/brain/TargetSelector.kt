@@ -9,31 +9,34 @@ class TargetSelector {
      * Identifies appropriate click targets from list. Returns prioritized coordinate.
      */
     fun selectTacticalTarget(detections: List<Detection>): TargetMarker? {
-        // High priority: health bar triggers healing actions
-        val healthBar = detections.find { it.className == "health_bar" }
-        if (healthBar != null && healthBar.confidence < 0.35f) {
-            // Click healing icon coordinates on simulated hud
-            return TargetMarker(PointF(0.48f, 0.75f), "Heal Item Click", 0.95f)
+        // High priority: center weapon icon clicking
+        val weaponIcon = detections.find { it.className == "weapon icon" }
+        if (weaponIcon != null) {
+            val center = PointF(
+                weaponIcon.boundingBox.centerX(),
+                weaponIcon.boundingBox.centerY()
+            )
+            return TargetMarker(center, "Engage Weapon Trigger", weaponIcon.confidence)
         }
 
-        // Secondary priority: click items in inventory/loot
-        val backpackItem = detections.find { it.className == "backpack_inventory" }
-        if (backpackItem != null) {
+        // Secondary priority: click items in elite loot boxes
+        val lootBox = detections.find { it.className == "loot box" }
+        if (lootBox != null) {
             val center = PointF(
-                backpackItem.boundingBox.centerX(),
-                backpackItem.boundingBox.centerY()
+                lootBox.boundingBox.centerX(),
+                lootBox.boundingBox.centerY()
             )
-            return TargetMarker(center, "Inventory Item Pickup", backpackItem.confidence)
+            return TargetMarker(center, "Loot Item Pickup Priority", lootBox.confidence)
         }
 
-        // Tertiary priority: tactical navigation
-        val minimapAlert = detections.find { it.className == "minimap_alert" }
-        if (minimapAlert != null) {
+        // Tertiary priority: tactical competitor targeting
+        val enemy = detections.find { it.className == "enemy player" }
+        if (enemy != null) {
             val center = PointF(
-                minimapAlert.boundingBox.centerX(),
-                minimapAlert.boundingBox.centerY()
+                enemy.boundingBox.centerX(),
+                enemy.boundingBox.centerY()
             )
-            return TargetMarker(center, "Minimap Course Adjust", minimapAlert.confidence)
+            return TargetMarker(center, "Target Tracking Lock", enemy.confidence)
         }
 
         return null

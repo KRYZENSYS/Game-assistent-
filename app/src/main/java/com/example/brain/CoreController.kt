@@ -56,6 +56,7 @@ class CoreController : Service() {
     lateinit var recovery: RecoveryEngine
     lateinit var watchdog: WatchdogManager
     lateinit var supervisor: LifecycleSupervisor
+    lateinit var decisionEngine: DecisionEngine
 
     private val _fpsState = MutableStateFlow(0f)
     val fpsState: StateFlow<Float> = _fpsState.asStateFlow()
@@ -76,6 +77,7 @@ class CoreController : Service() {
         actionQueue = ActionQueue()
         powerControl = PowerManagerModule(this)
         sessions = SessionManager(this)
+        decisionEngine = DecisionEngine(actionQueue)
 
         recovery = RecoveryEngine {
             performHotRestartPipeline()
@@ -85,6 +87,15 @@ class CoreController : Service() {
 
         registerComponentCallbacks(supervisor)
         isServiceRunning = true
+
+        // Subscribe to real-time YOLO tracked elements to trigger action decisions
+        serviceScope.launch {
+            vision.detectionFlow.collect { detections ->
+                if (_isProcessingActive.value) {
+                    decisionEngine.evaluateEnvironmentState(detections)
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -233,7 +244,7 @@ class CoreController : Service() {
             .setSmallIcon(android.R.drawable.presence_online)
             .setContentIntent(pendingIntent)
             .build()
-    }
+        }
 
     override fun onDestroy() {
         stopFrameCapturing()
